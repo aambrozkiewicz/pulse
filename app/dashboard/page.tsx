@@ -273,13 +273,12 @@ export default async function Dashboard({
         ]}
       />
       <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-6">
-        <h2 className="mb-4 text-lg font-semibold text-slate-900">
-          Ruch w czasie
-        </h2>
-        <p className="my-3 leading-relaxed text-slate-500">
-          Odsłony dziennie · {timeZoneLabel} · {periodLabel}
-        </p>
-        <TrafficChart key={query} series={series} sources={sourceSeries} domains={domainSeries} />
+        <TrafficChart key={query} series={series} sources={sourceSeries} domains={domainSeries} header={<>
+          <h2 className="text-lg font-semibold text-slate-900">Ruch w czasie</h2>
+          <p className="mt-2 leading-relaxed text-slate-500">
+            Odsłony dziennie · {timeZoneLabel} · {periodLabel}
+          </p>
+        </>} />
       </section>
       <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="mb-4 text-lg font-semibold text-slate-900">Domeny</h2>

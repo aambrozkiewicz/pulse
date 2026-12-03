@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 type Point = { label: string; count: number };
 type BreakdownSeries = { name: string; counts: number[] };
@@ -19,7 +19,7 @@ const top = 20;
 const bottom = 240;
 const dateLabel = (date: string) => new Intl.DateTimeFormat('pl', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
 
-export default function TrafficChart({ series, sources = [], domains = [] }: { series: Point[]; sources?: BreakdownSeries[]; domains?: BreakdownSeries[] }) {
+export default function TrafficChart({ series, sources = [], domains = [], header }: { series: Point[]; sources?: BreakdownSeries[]; domains?: BreakdownSeries[]; header?: ReactNode }) {
   const id = useId();
   const [breakdown, setBreakdown] = useState<'sources' | 'domains'>('sources');
   const groups = breakdown === 'sources' ? sources : domains;
@@ -46,8 +46,10 @@ export default function TrafficChart({ series, sources = [], domains = [] }: { s
   const visibleGroups = breakdownLines.filter(source => !hidden.has(`${breakdown}:${source.name}`));
   const selected = active === null ? null : points[active];
 
-  return <div className="mt-6">
-    <div className="mb-4 flex flex-wrap items-center gap-3">
+  return <div>
+    <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      {header && <div className="min-w-0">{header}</div>}
+    <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-3">
       <span className="text-xs font-medium text-slate-500">Podział ruchu</span>
       <div role="group" aria-label="Podział ruchu na wykresie" className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
         {([{ value: 'sources', label: 'Źródła ruchu' }, { value: 'domains', label: 'Domeny' }] as const).map(option => <button
@@ -58,6 +60,7 @@ export default function TrafficChart({ series, sources = [], domains = [] }: { s
           className={`rounded-md px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#1664d8] ${breakdown === option.value ? 'bg-white text-[#1664d8] shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}
         >{option.label}</button>)}
       </div>
+    </div>
     </div>
     {groups.length === 0 && <p className="mb-3 text-xs text-slate-500" role="status">Brak odsłon według {breakdownLabel} dla wybranych filtrów.</p>}
     <div
