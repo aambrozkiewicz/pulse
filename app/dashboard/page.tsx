@@ -95,10 +95,11 @@ export default async function Dashboard({
     daily: Row[] = [];
   let previousTotals = { ...totals };
   let dailySources: (Row & { source: string })[] = [];
+  let dailyDomains: (Row & { domain: string | null })[] = [];
   if (site) {
     const scope = dashboardScope(site.id, start, end, details);
     const previousScope = dashboardScope(site.id, previousStart, start, details);
-    const [summary, previousSummary, s, p, e, d, hosts, sourceDays] = await Promise.all([
+    const [summary, previousSummary, s, p, e, d, hosts, sourceDays, domainDays] = await Promise.all([
       db.$queryRaw<(typeof totals)[]>(
         Prisma.sql`${scope} SELECT COUNT(DISTINCT "visitorId") AS visitors,COUNT(DISTINCT "sessionId") AS sessions,COUNT(*) FILTER(WHERE name='page_view') AS views,COUNT(*) FILTER(WHERE name=${site.conversionEvent}) AS leads,COUNT(DISTINCT "visitorId") FILTER(WHERE name=${site.conversionEvent}) AS converted FROM filtered`,
       ),
@@ -123,6 +124,9 @@ export default async function Dashboard({
       db.$queryRaw<typeof dailySources>(
         Prisma.sql`${scope} SELECT TO_CHAR(filtered."createdAt" AT TIME ZONE ${timeZone},'YYYY-MM-DD') AS label,source,COUNT(*) AS count FROM filtered JOIN session_sources USING ("sessionId") WHERE name='page_view' GROUP BY 1,2 ORDER BY source, label`,
       ),
+      db.$queryRaw<typeof dailyDomains>(
+        Prisma.sql`${scope} SELECT TO_CHAR("createdAt" AT TIME ZONE ${timeZone},'YYYY-MM-DD') AS label,"domain",COUNT(*) AS count FROM filtered WHERE name='page_view' GROUP BY 1,2 ORDER BY "domain", label`,
+      ),
     ]);
     totals = summary[0];
     previousTotals = previousSummary[0];
@@ -132,6 +136,7 @@ export default async function Dashboard({
     daily = d;
     domainRows = hosts;
     dailySources = sourceDays;
+    dailyDomains = domainDays;
   }
   const dailyCounts = new Map(daily.map(row => [row.label, Number(row.count)]));
   const series = range.labels.map(label => ({ label, count: dailyCounts.get(label) ?? 0 }));
@@ -141,6 +146,16 @@ export default async function Dashboard({
     sourceCounts.get(row.source)!.set(row.label, Number(row.count));
   }
   const sourceSeries = Array.from(sourceCounts, ([name, counts]) => ({
+    name,
+    counts: range.labels.map(label => counts.get(label) ?? 0),
+  }));
+  const domainCounts = new Map<string, Map<string, number>>();
+  for (const row of dailyDomains) {
+    const name = row.domain ?? "Brak danych o domenie";
+    if (!domainCounts.has(name)) domainCounts.set(name, new Map());
+    domainCounts.get(name)!.set(row.label, Number(row.count));
+  }
+  const domainSeries = Array.from(domainCounts, ([name, counts]) => ({
     name,
     counts: range.labels.map(label => counts.get(label) ?? 0),
   }));
@@ -264,7 +279,7 @@ export default async function Dashboard({
         <p className="my-3 leading-relaxed text-slate-500">
           Odsłony dziennie · {timeZoneLabel} · {periodLabel}
         </p>
-        <TrafficChart key={query} series={series} sources={sourceSeries} />
+        <TrafficChart key={query} series={series} sources={sourceSeries} domains={domainSeries} />
       </section>
       <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="mb-4 text-lg font-semibold text-slate-900">Domeny</h2>
