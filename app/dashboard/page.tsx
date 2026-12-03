@@ -94,10 +94,11 @@ export default async function Dashboard({
     events: Row[] = [],
     daily: Row[] = [];
   let previousTotals = { ...totals };
+  let dailySources: (Row & { source: string })[] = [];
   if (site) {
     const scope = dashboardScope(site.id, start, end, details);
     const previousScope = dashboardScope(site.id, previousStart, start, details);
-    const [summary, previousSummary, s, p, e, d, hosts] = await Promise.all([
+    const [summary, previousSummary, s, p, e, d, hosts, sourceDays] = await Promise.all([
       db.$queryRaw<(typeof totals)[]>(
         Prisma.sql`${scope} SELECT COUNT(DISTINCT "visitorId") AS visitors,COUNT(DISTINCT "sessionId") AS sessions,COUNT(*) FILTER(WHERE name='page_view') AS views,COUNT(*) FILTER(WHERE name=${site.conversionEvent}) AS leads,COUNT(DISTINCT "visitorId") FILTER(WHERE name=${site.conversionEvent}) AS converted FROM filtered`,
       ),
@@ -119,6 +120,9 @@ export default async function Dashboard({
       db.$queryRaw<typeof domainRows>(
         Prisma.sql`${scope} SELECT "domain",COUNT(DISTINCT "visitorId") AS visitors,COUNT(*) FILTER(WHERE name='page_view') AS views,COUNT(*) FILTER(WHERE name=${site.conversionEvent}) AS leads FROM filtered GROUP BY "domain" ORDER BY views DESC, "domain" ASC`,
       ),
+      db.$queryRaw<typeof dailySources>(
+        Prisma.sql`${scope} SELECT TO_CHAR(filtered."createdAt" AT TIME ZONE ${timeZone},'YYYY-MM-DD') AS label,source,COUNT(*) AS count FROM filtered JOIN session_sources USING ("sessionId") WHERE name='page_view' GROUP BY 1,2 ORDER BY source, label`,
+      ),
     ]);
     totals = summary[0];
     previousTotals = previousSummary[0];
@@ -127,9 +131,19 @@ export default async function Dashboard({
     events = e;
     daily = d;
     domainRows = hosts;
+    dailySources = sourceDays;
   }
   const dailyCounts = new Map(daily.map(row => [row.label, Number(row.count)]));
   const series = range.labels.map(label => ({ label, count: dailyCounts.get(label) ?? 0 }));
+  const sourceCounts = new Map<string, Map<string, number>>();
+  for (const row of dailySources) {
+    if (!sourceCounts.has(row.source)) sourceCounts.set(row.source, new Map());
+    sourceCounts.get(row.source)!.set(row.label, Number(row.count));
+  }
+  const sourceSeries = Array.from(sourceCounts, ([name, counts]) => ({
+    name,
+    counts: range.labels.map(label => counts.get(label) ?? 0),
+  }));
   function table(title: string, rows: Row[], unit: string, key: DetailKey, denominator: bigint, shareLabel: string) {
     return (
       <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-6">
@@ -250,7 +264,7 @@ export default async function Dashboard({
         <p className="my-3 leading-relaxed text-slate-500">
           Odsłony dziennie · {timeZoneLabel} · {periodLabel}
         </p>
-        <TrafficChart key={query} series={series} />
+        <TrafficChart key={query} series={series} sources={sourceSeries} />
       </section>
       <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="mb-4 text-lg font-semibold text-slate-900">Domeny</h2>
